@@ -77,7 +77,13 @@ namespace Prowlarr.Http.Frontend
                 {
                     if ((result as FileResult)?.ContentType == "text/html")
                     {
-                        Response.Headers.DisableCache();
+                        // A short freshness window keeps repeat visits from
+                        // re-downloading the document while still picking up
+                        // new builds within a minute.
+                        Response.Headers.Remove("Last-Modified");
+                        Response.Headers["Cache-Control"] = "private, max-age=60";
+                        Response.Headers.Remove("Expires");
+                        Response.Headers.Remove("Pragma");
                     }
 
                     return result;

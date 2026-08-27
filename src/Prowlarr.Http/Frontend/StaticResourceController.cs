@@ -1,10 +1,13 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Cors;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Net.Http.Headers;
 using NLog;
 using Prowlarr.Http.Extensions;
 using Prowlarr.Http.Frontend.Mappers;
@@ -61,6 +64,13 @@ namespace Prowlarr.Http.Frontend
 
             if (mapper != null)
             {
+                var precompressed = TryServePrecompressed(mapper, path);
+
+                if (precompressed != null)
+                {
+                    return precompressed;
+                }
+
                 var result = await mapper.GetResponse(path);
 
                 if (result != null)
@@ -79,6 +89,53 @@ namespace Prowlarr.Http.Frontend
             _logger.Warn("Couldn't find handler for {0}", path);
 
             return NotFound();
+        }
+
+        // Serve a build-time precompressed sibling (.br/.gz) of a static asset
+        // when the client accepts that encoding, avoiding lower-density
+        // runtime compression on the hot path.
+        private IActionResult TryServePrecompressed(IMapHttpRequestsToDisk mapper, string path)
+        {
+            var extension = Path.GetExtension(path);
+
+            if (!extension.Equals(".js", StringComparison.OrdinalIgnoreCase) &&
+                !extension.Equals(".css", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            var filePath = mapper.Map(path);
+
+            if (filePath == null)
+            {
+                return null;
+            }
+
+            var acceptEncoding = Request.Headers.AcceptEncoding.ToString();
+
+            foreach (var (encoding, suffix) in new[] { ("br", ".br"), ("gzip", ".gz") })
+            {
+                if (!Regex.IsMatch(acceptEncoding, $@"\b{encoding}\b(?!\s*;\s*q=0(\.0+)?(,|$))", RegexOptions.IgnoreCase))
+                {
+                    continue;
+                }
+
+                var compressedPath = filePath + suffix;
+
+                if (!System.IO.File.Exists(compressedPath))
+                {
+                    continue;
+                }
+
+                Response.Headers.ContentEncoding = encoding;
+                Response.Headers[HeaderNames.Vary] = "Accept-Encoding";
+
+                var contentType = extension.Equals(".js", StringComparison.OrdinalIgnoreCase) ? "text/javascript" : "text/css";
+
+                return PhysicalFile(compressedPath, contentType);
+            }
+
+            return null;
         }
     }
 }

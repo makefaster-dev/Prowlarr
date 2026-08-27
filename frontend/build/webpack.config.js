@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 const path = require('path');
+const zlib = require('zlib');
 const webpack = require('webpack');
+const CompressionPlugin = require('compression-webpack-plugin');
 const FileManagerPlugin = require('filemanager-webpack-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const LiveReloadPlugin = require('webpack-livereload-plugin');
@@ -255,6 +257,35 @@ module.exports = (env) => {
       ]
     }
   };
+
+  if (isProduction) {
+    // Emit maximum-compression .br and .gz siblings for text assets so the
+    // server can serve them precompressed instead of compressing at runtime.
+    config.plugins.push(
+      new CompressionPlugin({
+        test: /\.(js|css)$/,
+        algorithm: 'brotliCompress',
+        filename: '[path][base].br',
+        compressionOptions: {
+          params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 11
+          }
+        },
+        threshold: 1024,
+        minRatio: 0.95
+      }),
+      new CompressionPlugin({
+        test: /\.(js|css)$/,
+        algorithm: 'gzip',
+        filename: '[path][base].gz',
+        compressionOptions: {
+          level: 9
+        },
+        threshold: 1024,
+        minRatio: 0.95
+      })
+    );
+  }
 
   if (isProfiling) {
     config.resolve.alias['react-dom$'] = 'react-dom/profiling';

@@ -53,7 +53,13 @@ module.exports = (env) => {
         'node_modules'
       ],
       alias: {
-        jquery: 'jquery/dist/jquery.min'
+        jquery: 'jquery/dist/jquery.min',
+        // Server-only transports pulled in by the realtime client library;
+        // browsers use the native fetch/WebSocket code paths, so stub these
+        // out of the bundle.
+        'fetch-cookie': false,
+        eventsource: false,
+        'tough-cookie': false
       },
       fallback: {
         buffer: false,
@@ -89,6 +95,13 @@ module.exports = (env) => {
       new webpack.DefinePlugin({
         __DEV__: !isProduction,
         'process.env.NODE_ENV': isProduction ? JSON.stringify('production') : JSON.stringify('development')
+      }),
+
+      // The app only uses the default English locale, so keep the large
+      // bundled locale catalog out of the boot bundle.
+      new webpack.IgnorePlugin({
+        resourceRegExp: /^\.\/locale$/,
+        contextRegExp: /moment$/
       }),
 
       new MiniCssExtractPlugin({

@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-var-requires */
 const path = require('path');
+const zlib = require('zlib');
 const webpack = require('webpack');
+const CompressionPlugin = require('compression-webpack-plugin');
 const FileManagerPlugin = require('filemanager-webpack-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const LiveReloadPlugin = require('webpack-livereload-plugin');
@@ -51,7 +53,13 @@ module.exports = (env) => {
         'node_modules'
       ],
       alias: {
-        jquery: 'jquery/dist/jquery.min'
+        jquery: 'jquery/dist/jquery.min',
+        // Server-only transports pulled in by the realtime client library;
+        // browsers use the native fetch/WebSocket code paths, so stub these
+        // out of the bundle.
+        'fetch-cookie': false,
+        eventsource: false,
+        'tough-cookie': false
       },
       fallback: {
         buffer: false,
@@ -87,6 +95,13 @@ module.exports = (env) => {
       new webpack.DefinePlugin({
         __DEV__: !isProduction,
         'process.env.NODE_ENV': isProduction ? JSON.stringify('production') : JSON.stringify('development')
+      }),
+
+      // The app only uses the default English locale, so keep the large
+      // bundled locale catalog out of the boot bundle.
+      new webpack.IgnorePlugin({
+        resourceRegExp: /^\.\/locale$/,
+        contextRegExp: /moment$/
       }),
 
       new MiniCssExtractPlugin({
@@ -255,6 +270,35 @@ module.exports = (env) => {
       ]
     }
   };
+
+  if (isProduction) {
+    // Emit maximum-compression .br and .gz siblings for text assets so the
+    // server can serve them precompressed instead of compressing at runtime.
+    config.plugins.push(
+      new CompressionPlugin({
+        test: /\.(js|css)$/,
+        algorithm: 'brotliCompress',
+        filename: '[path][base].br',
+        compressionOptions: {
+          params: {
+            [zlib.constants.BROTLI_PARAM_QUALITY]: 11
+          }
+        },
+        threshold: 1024,
+        minRatio: 0.95
+      }),
+      new CompressionPlugin({
+        test: /\.(js|css)$/,
+        algorithm: 'gzip',
+        filename: '[path][base].gz',
+        compressionOptions: {
+          level: 9
+        },
+        threshold: 1024,
+        minRatio: 0.95
+      })
+    );
+  }
 
   if (isProfiling) {
     config.resolve.alias['react-dom$'] = 'react-dom/profiling';

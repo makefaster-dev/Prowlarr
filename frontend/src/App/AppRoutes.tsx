@@ -1,10 +1,10 @@
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { Redirect, Route } from 'react-router-dom';
 import NotFound from 'Components/NotFound';
+import LoadingPage from 'Components/Page/LoadingPage';
 import Switch from 'Components/Router/Switch';
 import HistoryConnector from 'History/HistoryConnector';
 import IndexerIndex from 'Indexer/Index/IndexerIndex';
-import IndexerStats from 'Indexer/Stats/IndexerStats';
 import SearchIndexConnector from 'Search/SearchIndexConnector';
 import ApplicationSettings from 'Settings/Applications/ApplicationSettings';
 import DevelopmentSettingsConnector from 'Settings/Development/DevelopmentSettingsConnector';
@@ -22,6 +22,18 @@ import Status from 'System/Status/Status';
 import Tasks from 'System/Tasks/Tasks';
 import Updates from 'System/Updates/Updates';
 import getPathWithUrlBase from 'Utilities/getPathWithUrlBase';
+
+// Loaded on demand so the charting library it pulls in stays out of the
+// initial bundle real users download before first paint.
+const IndexerStats = lazy(() => import('Indexer/Stats/IndexerStats'));
+
+function LazyIndexerStats() {
+  return (
+    <Suspense fallback={<LoadingPage />}>
+      <IndexerStats />
+    </Suspense>
+  );
+}
 
 function RedirectWithUrlBase() {
   return <Redirect to={getPathWithUrlBase('/')} />;
@@ -47,7 +59,7 @@ function AppRoutes() {
         />
       )}
 
-      <Route path="/indexers/stats" component={IndexerStats} />
+      <Route path="/indexers/stats" component={LazyIndexerStats} />
 
       {/*
         Search
